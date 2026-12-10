@@ -1,3 +1,5 @@
+import { isIP } from "node:net";
+
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
@@ -10,12 +12,18 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: "Unable to send your request right now. Please call or email us directly." });
   }
 
+  // Use only the Vercel-controlled forwarding header, never request body IPs.
+  const forwarded = req.headers["x-vercel-forwarded-for"];
+  const candidate = typeof forwarded === "string" ? forwarded.trim() : "";
+  const clientIp = isIP(candidate) ? candidate : "";
+
   try {
     const upstream = await fetch("https://cdukljrjgvjlwzkdbyfb.supabase.co/functions/v1/lbw-quote-form", {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "x-lbw-form-secret": secret
+        "x-lbw-form-secret": secret,
+        ...(clientIp ? { "x-lbw-client-ip": clientIp } : {})
       },
       body: JSON.stringify(req.body ?? {})
     });
